@@ -4,11 +4,11 @@ import {
   Info, Stethoscope, Scissors, Pill, Activity, ChevronRight
 } from 'lucide-react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { cn } from '@/lib/utils';
 import Button from '@/components/common/Button';
 import ToothDiagram from '@/components/case/ToothDiagram';
-import { getMockCaseById } from '@/mock/mockCases';
+import { useCaseStore } from '@/store/useCaseStore';
 import { useMarkStore } from '@/store/useMarkStore';
 import { useRiskStore } from '@/store/useRiskStore';
 import { generateReportSections } from '@/utils/reportGenerator';
@@ -52,18 +52,27 @@ const riskLevelOrder: Record<RiskLevel, number> = { high: 0, medium: 1, low: 2 }
 export default function ReportPage() {
   const { caseId } = useParams<{ caseId: string }>();
   const navigate = useNavigate();
-  const caseItem = caseId ? getMockCaseById(caseId) : undefined;
+  const { getCase, setCurrentCase } = useCaseStore();
+  const { getMarks, marks } = useMarkStore();
+  const { getRisks, risks: storeRisks } = useRiskStore();
+
+  const caseItem = caseId ? getCase(caseId) : undefined;
   const patient = caseItem?.patient;
-  const storeMarks = useMarkStore(s => s.marks);
-  const storeRisks = useRiskStore(s => s.risks);
 
-  const marks = storeMarks.length > 0 ? storeMarks : (caseItem?.missingTeeth ? generateMockMarks(caseItem.id, caseItem.missingTeeth) : []);
-  const risks = storeRisks.length > 0 ? storeRisks : generateMockRisks();
+  useEffect(() => {
+    if (caseId) {
+      setCurrentCase(caseId);
+      getRisks(caseId);
+    }
+  }, [caseId, setCurrentCase, getRisks]);
 
-  const reportSections = useMemo(() => generateReportSections(marks), [marks]);
+  const currentMarks = caseId ? getMarks(caseId) : marks;
+  const currentRisks = caseId ? getRisks(caseId) : storeRisks;
+
+  const reportSections = useMemo(() => generateReportSections(currentMarks), [currentMarks]);
   const sortedRisks = useMemo(
-    () => [...risks].filter(r => r.enabled).sort((a, b) => riskLevelOrder[a.level] - riskLevelOrder[b.level]),
-    [risks]
+    () => [...currentRisks].filter(r => r.enabled).sort((a, b) => riskLevelOrder[a.level] - riskLevelOrder[b.level]),
+    [currentRisks]
   );
 
   const [viewMode, setViewMode] = useState<ViewMode>('pro');
@@ -146,7 +155,7 @@ export default function ReportPage() {
                 missingTeeth={caseItem?.missingTeeth || []}
                 reportSections={reportSections}
                 sortedRisks={sortedRisks}
-                marks={marks}
+                marks={currentMarks}
               />
             ) : (
               <PatientReport
@@ -707,56 +716,4 @@ function CareItem({ text }: { text: string }) {
       <span>{text}</span>
     </li>
   );
-}
-
-/* ========================= mock生成（store无数据时） ========================= */
-import type { Mark, RiskItem } from '@/types';
-import { genId } from '@/utils/id';
-
-function generateMockMarks(caseId: string, missing: number[]): Mark[] {
-  const now = new Date().toISOString();
-  const arr: Mark[] = [];
-  missing.forEach((tooth, i) => {
-    arr.push({
-      id: genId(), type: 'missing-tooth',
-      sliceIndex: 50 + i * 10, color: '#FF6B6B',
-      points: [{ x: 200, y: 150 }, { x: 280, y: 150 }, { x: 280, y: 220 }, { x: 200, y: 220 }],
-      label: `${tooth} 牙位`, createdAt: now,
-    } as any);
-  });
-  arr.push({
-    id: genId(), type: 'bone-height',
-    sliceIndex: 55, color: '#A8E6CF',
-    startPoint: { x: 240, y: 220 }, endPoint: { x: 240, y: 310 },
-    value_mm: 9.0, createdAt: now,
-  } as any);
-  arr.push({
-    id: genId(), type: 'bone-width',
-    sliceIndex: 55, color: '#DDA0DD',
-    startPoint: { x: 200, y: 280 }, endPoint: { x: 270, y: 280 },
-    value_mm: 6.5, createdAt: now,
-  } as any);
-  if (caseId.includes('0') || missing.some(t => t < 30)) {
-    arr.push({
-      id: genId(), type: 'maxillary-sinus',
-      sliceIndex: 55, color: '#4ECDC4',
-      points: [{ x: 100, y: 50 }, { x: 350, y: 50 }, { x: 350, y: 130 }, { x: 280, y: 140 }, { x: 100, y: 120 }],
-      label: '上颌窦区', createdAt: now,
-    } as any);
-  }
-  return arr;
-}
-
-function generateMockRisks(): RiskItem[] {
-  const templates = [
-    { name: '骨量条件', level: 'medium' as RiskLevel, desc: '骨高度尚可，需关注初期稳定性', exp: '骨量条件属于中等水平，医生会选择合适型号的种植体确保稳固，大部分人都可以顺利完成手术。' },
-    { name: '上颌窦位置', level: 'low' as RiskLevel, desc: '窦底位置正常，无需额外提升', exp: '您的上颌窦位置正常，不需要额外的上颌窦提升手术，简化了治疗过程。' },
-    { name: '邻牙健康', level: 'low' as RiskLevel, desc: '邻牙牙周状况良好', exp: '邻牙状况良好，不会对种植造成影响，治疗成功率高。' },
-  ];
-  const now = new Date().toISOString();
-  return templates.map(t => ({
-    id: genId(), category: t.name, name: t.name,
-    description: t.desc, level: t.level, explanation: t.exp,
-    enabled: true, createdAt: now,
-  }));
 }

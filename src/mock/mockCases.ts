@@ -1,4 +1,4 @@
-import { CaseItem, Patient, PlanVersion, Mark, RiskItem } from '../types';
+import { CaseItem, Patient, PlanVersion, Mark, RiskItem, CBCTScan } from '../types';
 import { genId } from '../utils/id';
 import { defaultRiskItems } from './mockRisks';
 
@@ -100,7 +100,7 @@ function createMockMarks(caseIndex: number): Mark[] {
     } as Mark);
   }
 
-  const boneHeightValues = [6.5, 10.2, 14.5, 9.8];
+  const boneHeightValues = [8.0, 10.0, 12.5, 9.5];
   marks.push({
     id: genId(),
     type: 'bone-height',
@@ -174,6 +174,28 @@ function createMockVersion(
   };
 }
 
+function createMockCBCTScans(caseId: string, caseIndex: number): CBCTScan[] {
+  const scans: CBCTScan[] = [];
+  const baseTime = Date.now() - (4 - caseIndex) * 86400000;
+  const deviceModels = ['KaVo 3D eXam', 'Planmeca ProMax', 'Sirona Galileos', 'Carestream CS8100'];
+  const scanCount = caseIndex % 2 === 0 ? 2 : 1;
+
+  for (let i = 0; i < scanCount; i++) {
+    const scanDate = new Date(baseTime - i * 30 * 86400000);
+    const dateStr = scanDate.toISOString().slice(0, 10);
+    scans.push({
+      id: genId(),
+      caseId: caseId,
+      name: `CBCT-${dateStr}`,
+      uploadDate: scanDate.toISOString(),
+      device: deviceModels[caseIndex % deviceModels.length],
+      sliceCount: 300 + caseIndex * 50 + i * 20,
+      note: i === 0 ? '初诊检查' : '复诊复查',
+    });
+  }
+  return scans;
+}
+
 const mockCaseMissingTeeth: number[][] = [
   [16],
   [36],
@@ -183,10 +205,26 @@ const mockCaseMissingTeeth: number[][] = [
 
 const mockCaseStatuses: Array<'draft' | 'planning' | 'completed'> = ['draft', 'planning', 'completed', 'planning'];
 
+function createCaseRisks(caseIndex: number): RiskItem[] {
+  const riskLevelMatrix: Array<Array<'low' | 'medium' | 'high'>> = [
+    ['high', 'medium', 'medium', 'low', 'medium', 'low', 'medium', 'high'],
+    ['medium', 'low', 'low', 'high', 'low', 'medium', 'low', 'medium'],
+    ['high', 'high', 'medium', 'medium', 'high', 'medium', 'high', 'high'],
+    ['low', 'low', 'medium', 'low', 'low', 'low', 'low', 'medium'],
+  ];
+  return defaultRiskItems.map((r, idx) => ({
+    ...r,
+    id: genId(),
+    level: riskLevelMatrix[caseIndex][idx],
+    enabled: idx !== 3,
+  }));
+}
+
 export const mockCases: CaseItem[] = patients.map((patient, idx) => {
   const caseId = genId();
+  const cbctScans = createMockCBCTScans(caseId, idx);
   const marks = createMockMarks(idx);
-  const riskItems = defaultRiskItems.map((r) => ({ ...r, id: genId() }));
+  const riskItems = createCaseRisks(idx);
 
   const versions: PlanVersion[] = [];
   for (let i = 0; i <= (idx % 3); i++) {
@@ -205,26 +243,47 @@ export const mockCases: CaseItem[] = patients.map((patient, idx) => {
     createdAt: new Date(baseCreatedAt).toISOString(),
     updatedAt: new Date(baseUpdatedAt).toISOString(),
     currentVersionId: versions.length > 0 ? versions[versions.length - 1].id : undefined,
-    cbctScanId: `scan-${idx + 1}`,
+    cbctScanId: cbctScans.length > 0 ? cbctScans[0].id : undefined,
   };
 
   return caseItem;
 });
 
+export const mockCBCTMap: { [caseId: string]: CBCTScan[] } = {};
+export const mockMarksMap: { [caseId: string]: Mark[] } = {};
+export const mockRisksMap: { [caseId: string]: RiskItem[] } = {};
 export const mockVersionsMap: { [caseId: string]: PlanVersion[] } = {};
+
 mockCases.forEach((caseItem, idx) => {
+  const cbctScans = createMockCBCTScans(caseItem.id, idx);
   const marks = createMockMarks(idx);
-  const riskItems = defaultRiskItems.map((r) => ({ ...r, id: genId() }));
+  const riskItems = createCaseRisks(idx);
 
   const versions: PlanVersion[] = [];
   for (let i = 0; i <= (idx % 3); i++) {
     versions.push(createMockVersion(caseItem.id, i, marks, riskItems));
   }
+
+  mockCBCTMap[caseItem.id] = cbctScans;
+  mockMarksMap[caseItem.id] = marks;
+  mockRisksMap[caseItem.id] = riskItems;
   mockVersionsMap[caseItem.id] = versions;
 });
 
 export function getMockCaseById(caseId: string): CaseItem | undefined {
   return mockCases.find((c) => c.id === caseId);
+}
+
+export function getMockCBCTByCaseId(caseId: string): CBCTScan[] {
+  return mockCBCTMap[caseId] || [];
+}
+
+export function getMockMarksByCaseId(caseId: string): Mark[] {
+  return mockMarksMap[caseId] || [];
+}
+
+export function getMockRisksByCaseId(caseId: string): RiskItem[] {
+  return mockRisksMap[caseId] || [];
 }
 
 export function getMockVersionsByCaseId(caseId: string): PlanVersion[] {

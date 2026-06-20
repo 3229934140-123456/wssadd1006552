@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
+import { useParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   AlertTriangle,
@@ -19,7 +20,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useRiskStore } from '@/store/useRiskStore';
-import { defaultRiskItems } from '@/mock/mockRisks';
+import { useCaseStore } from '@/store/useCaseStore';
 import { getPatientExplanation } from '@/utils/riskExplanation';
 import type { RiskItem, RiskLevel } from '@/types';
 
@@ -340,16 +341,19 @@ function GaugeChart({ score }: { score: number }) {
 }
 
 export default function RiskPage() {
-  const { risks, loadRisks } = useRiskStore();
+  const { caseId } = useParams<{ caseId: string }>();
+  const setCurrentCase = useCaseStore((s) => s.setCurrentCase);
+  const { risks, getRisks } = useRiskStore();
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [patientPreview, setPatientPreview] = useState('');
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    if (risks.length === 0) {
-      loadRisks(defaultRiskItems.map((r) => ({ ...r })));
+    if (caseId) {
+      setCurrentCase(caseId);
+      getRisks(caseId);
     }
-  }, [risks.length, loadRisks]);
+  }, [caseId, setCurrentCase, getRisks]);
 
   const { score, counts } = useMemo(() => {
     const enabled = risks.filter((r) => r.enabled);

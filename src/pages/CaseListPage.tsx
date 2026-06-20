@@ -1,6 +1,8 @@
 import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useCaseStore } from '@/store/useCaseStore'
+import { useMarkStore } from '@/store/useMarkStore'
+import { useRiskStore } from '@/store/useRiskStore'
 import CaseSearchBar, { type FilterStatus } from '@/components/case/CaseSearchBar'
 import CaseCard from '@/components/case/CaseCard'
 import EmptyState from '@/components/common/EmptyState'
@@ -8,7 +10,9 @@ import { FileX, Plus } from 'lucide-react'
 
 export default function CaseListPage() {
   const navigate = useNavigate()
-  const { cases, setCurrentCase } = useCaseStore()
+  const { cases, setCurrentCase, getCase } = useCaseStore()
+  const { getMarks } = useMarkStore()
+  const { getRisks } = useRiskStore()
 
   const [searchKeyword, setSearchKeyword] = useState('')
   const [filterStatus, setFilterStatus] = useState<FilterStatus>('all')
@@ -33,7 +37,12 @@ export default function CaseListPage() {
   }, [cases, filterStatus, searchKeyword])
 
   const handleCardClick = (caseId: string) => {
+    const caseItem = getCase(caseId)
+    if (!caseItem) return
+
     setCurrentCase(caseId)
+    getMarks(caseId)
+    getRisks(caseId)
     navigate(`/cases/${caseId}`)
   }
 

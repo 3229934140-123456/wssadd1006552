@@ -25,10 +25,12 @@ export interface CaseItem {
 export interface CBCTScan {
   id: string;
   caseId: string;
-  uploadDate: string;
   name: string;
-  thumbnail: string;
+  uploadDate: string;
+  device?: string;
   sliceCount: number;
+  thumbnail?: string;
+  note?: string;
 }
 
 export type MarkType = 'missing-tooth' | 'maxillary-sinus' | 'nerve-canal'
@@ -108,4 +110,8 @@ export interface PlanVersion {
   createdBy: string;
   changeReason: string;
   snapshot: PlanSnapshot;
+}
+
+export interface PerCaseData<T> {
+  [caseId: string]: T;
 }

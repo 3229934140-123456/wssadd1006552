@@ -8,10 +8,10 @@ import { cn } from '@/lib/utils';
 import Button from '@/components/common/Button';
 import EmptyState from '@/components/common/EmptyState';
 import Modal from '@/components/common/Modal';
-import { getMockVersionsByCaseId, getMockCaseById } from '@/mock/mockCases';
 import { useVersionStore } from '@/store/useVersionStore';
 import { useMarkStore } from '@/store/useMarkStore';
 import { useRiskStore } from '@/store/useRiskStore';
+import { useCaseStore } from '@/store/useCaseStore';
 import { generateReportSections } from '@/utils/reportGenerator';
 import type { PlanVersion, VersionTag, Mark, RiskItem, RiskLevel } from '@/types';
 
@@ -33,20 +33,16 @@ const riskChipClass: Record<RiskLevel, string> = {
   high: 'chip-red',
 };
 
-const riskLevelOrder: Record<RiskLevel, number> = { high: 0, medium: 1, low: 2 };
-
 export default function VersionsPage() {
   const { caseId } = useParams<{ caseId: string }>();
-  const caseItem = caseId ? getMockCaseById(caseId) : undefined;
-  const mockVersions = caseId ? getMockVersionsByCaseId(caseId) : [];
-  const { versions: storeVersions, createVersion, getVersionsByCase } = useVersionStore();
+  const setCurrentCase = useCaseStore(s => s.setCurrentCase);
+  const { getVersionsByCase, createVersion, loadVersionSnapshot } = useVersionStore();
   const marks = useMarkStore(s => s.marks);
   const risks = useRiskStore(s => s.risks);
 
   const allVersions = useMemo(() => {
-    const sv = caseId ? getVersionsByCase(caseId) : [];
-    return sv.length > 0 ? sv : mockVersions;
-  }, [caseId, storeVersions, mockVersions, getVersionsByCase]);
+    return caseId ? getVersionsByCase(caseId) : [];
+  }, [caseId, getVersionsByCase]);
 
   const [selectedId, setSelectedId] = useState<string | null>(
     allVersions[0]?.id ?? null
@@ -58,6 +54,12 @@ export default function VersionsPage() {
   const [expandDetail, setExpandDetail] = useState(true);
 
   useEffect(() => {
+    if (caseId) {
+      setCurrentCase(caseId);
+    }
+  }, [caseId, setCurrentCase]);
+
+  useEffect(() => {
     if (!selectedId && allVersions[0]) setSelectedId(allVersions[0].id);
   }, [allVersions, selectedId]);
 
@@ -65,7 +67,11 @@ export default function VersionsPage() {
   const verA = allVersions.find(v => v.id === compareA) ?? null;
   const verB = allVersions.find(v => v.id === compareB) ?? null;
 
-  const isCurrent = (v: PlanVersion) => v.id === caseItem?.currentVersionId;
+  const handleRestore = (version: PlanVersion) => {
+    if (!caseId) return;
+    loadVersionSnapshot(caseId, version.id);
+    alert(`已恢复版本：${version.name}`);
+  };
 
   const openCompare = (id: string) => {
     if (!compareA) setCompareA(id);
@@ -145,7 +151,6 @@ export default function VersionsPage() {
               <div className="absolute left-[11px] top-2 bottom-2 w-px bg-medical-200" />
               <div className="space-y-4">
                 {allVersions.map((v) => {
-                  const current = isCurrent(v);
                   const active = !compareMode && selectedId === v.id;
                   const cmpA = compareMode && compareA === v.id;
                   const cmpB = compareMode && compareB === v.id;
@@ -155,14 +160,11 @@ export default function VersionsPage() {
                       <div
                         className={cn(
                           'absolute left-0 top-2 w-[22px] h-[22px] rounded-full flex items-center justify-center z-10 border-2 border-white',
-                          current
-                            ? 'bg-surgical-500 animate-pulse-ring'
-                            : active || isCmp
+                          active || isCmp
                             ? 'bg-medical-700'
                             : 'bg-white border-2 border-medical-300'
                         )}
                       >
-                        {current && <CheckCircle2 className="w-3 h-3 text-white" />}
                         {cmpA && <span className="text-[10px] font-bold text-white">A</span>}
                         {cmpB && <span className="text-[10px] font-bold text-white">B</span>}
                       </div>
@@ -185,12 +187,6 @@ export default function VersionsPage() {
                             <Tag className="w-3 h-3" />
                             {v.tagLabel}
                           </span>
-                          {current && (
-                            <span className="chip-green text-[10px]">
-                              <CheckCircle2 className="w-3 h-3" />
-                              当前版本
-                            </span>
-                          )}
                         </div>
                         <div className="text-sm font-semibold text-medical-900 mb-1">
                           {v.name}
@@ -212,24 +208,20 @@ export default function VersionsPage() {
                           </span>
                         </div>
                         <div className="mt-2 pt-2 border-t border-dashed border-medical-100 flex items-center gap-1.5">
-                          {!compareMode ? (
-                            <Button
-                              size="sm"
-                              variant={active ? 'primary' : 'ghost'}
-                              icon={Eye}
-                              onClick={(e) => { e.stopPropagation(); setSelectedId(v.id); }}
-                              className="flex-1 !h-7 !text-[11px]"
-                            >
-                              查看
-                            </Button>
-                          ) : null}
-                          <Button
-                            size="sm"
-                            variant={compareMode ? (isCmp ? 'primary' : 'secondary') : 'ghost'}
+                          {!compareMode && (
+                            <>
+                              <Button size="sm" variant={active ? 'primary' : 'ghost'} icon={Eye}
+                                onClick={(e) => { e.stopPropagation(); setSelectedId(v.id); }}
+                                className="flex-1 !h-7 !text-[11px]">查看</Button>
+                              <Button size="sm" variant="ghost" icon={RotateCcw}
+                                onClick={(e) => { e.stopPropagation(); handleRestore(v); }}
+                                className="flex-1 !h-7 !text-[11px]">恢复</Button>
+                            </>
+                          )}
+                          <Button size="sm" variant={compareMode ? (isCmp ? 'primary' : 'secondary') : 'ghost'}
                             icon={GitCompare}
                             onClick={(e) => { e.stopPropagation(); if (!compareMode) setCompareMode(true); openCompare(v.id); }}
-                            className="flex-1 !h-7 !text-[11px]"
-                          >
+                            className="flex-1 !h-7 !text-[11px]">
                             {cmpA ? '版本A' : cmpB ? '版本B' : '对比'}
                           </Button>
                         </div>
@@ -250,22 +242,14 @@ export default function VersionsPage() {
             verA={verA} verB={verB}
             setCompareA={setCompareA} setCompareB={setCompareB}
             allVersions={allVersions}
-            onRestore={(v) => {
-              if (!caseId) return;
-              createVersion(
-                caseId, v.tag, `${v.tagLabel}(恢复副本)`,
-                `${v.name}-副本`, `恢复自 ${v.name}`,
-                v.snapshot
-              );
-              alert(`已以副本形式恢复版本：${v.name}`);
-              setCompareMode(false); setCompareA(null); setCompareB(null);
-            }}
+            onRestore={handleRestore}
           />
         ) : (
           <DetailPanel
             version={selectedVersion}
             expandDetail={expandDetail}
             toggleExpand={() => setExpandDetail(v => !v)}
+            onRestore={handleRestore}
           />
         )}
       </div>
@@ -283,11 +267,12 @@ export default function VersionsPage() {
 }
 
 function DetailPanel({
-  version, expandDetail, toggleExpand
+  version, expandDetail, toggleExpand, onRestore
 }: {
   version: PlanVersion | null;
   expandDetail: boolean;
   toggleExpand: () => void;
+  onRestore: (v: PlanVersion) => void;
 }) {
   const reportSections = useMemo(
     () => version ? generateReportSections(version.snapshot.marks) : [],
@@ -306,15 +291,14 @@ function DetailPanel({
       </div>
     );
   }
-
   const { snapshot } = version;
   const markCount = snapshot.marks.length;
-  const riskCount = snapshot.riskItems.filter(r => r.enabled).length;
-  const highRiskCount = snapshot.riskItems.filter(r => r.enabled && r.level === 'high').length;
+  const enabledRisks = snapshot.riskItems.filter(r => r.enabled);
+  const riskCount = enabledRisks.length;
+  const highRiskCount = enabledRisks.filter(r => r.level === 'high').length;
 
   return (
     <div className="flex-1 overflow-y-auto p-5 space-y-4">
-      {/* 头部元信息 */}
       <div className="card p-4">
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div>
@@ -334,6 +318,7 @@ function DetailPanel({
               </span>
             </div>
           </div>
+          <Button size="sm" variant="primary" icon={RotateCcw} onClick={() => onRestore(version)}>恢复此版本</Button>
         </div>
         <div className="mt-3 pt-3 border-t border-dashed border-medical-100">
           <div className="text-[11px] text-medical-400 mb-1">修改原因</div>
@@ -365,58 +350,37 @@ function DetailPanel({
           {expandDetail ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
         </button>
         {expandDetail && (
-          <div className="px-4 pb-4 space-y-4 border-t border-medical-100 pt-3">
+          <div className="px-4 pb-4 space-y-3 border-t border-medical-100 pt-3">
             <div>
-              <div className="text-xs font-semibold text-medical-500 mb-2">
-                标记列表（{snapshot.marks.length}）
-              </div>
+              <div className="text-xs font-semibold text-medical-500 mb-2">标记列表（{snapshot.marks.length}）</div>
               <div className="space-y-1.5 max-h-52 overflow-y-auto">
                 {snapshot.marks.map(m => (
-                  <div
-                    key={m.id}
-                    className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-medical-50 text-xs border border-medical-100"
-                  >
-                    <span
-                      className="w-2.5 h-2.5 rounded shrink-0"
-                      style={{ backgroundColor: m.color }}
-                    />
-                    <span className="font-medium text-medical-800">
-                      {'label' in m ? (m as any).label : m.type}
-                    </span>
-                    {'value_mm' in m && (
-                      <span className="chip-blue text-[10px]">{(m as any).value_mm}mm</span>
-                    )}
+                  <div key={m.id} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-medical-50 text-xs border border-medical-100">
+                    <span className="w-2.5 h-2.5 rounded shrink-0" style={{ backgroundColor: m.color }} />
+                    <span className="font-medium text-medical-800">{'label' in m ? (m as any).label : m.type}</span>
+                    {'value_mm' in m && <span className="chip-blue text-[10px]">{(m as any).value_mm}mm</span>}
                     <span className="text-medical-400 ml-auto">切片#{m.sliceIndex}</span>
                   </div>
                 ))}
               </div>
             </div>
             <div>
-              <div className="text-xs font-semibold text-medical-500 mb-2">
-                报告段落（{reportSections.length}）
-              </div>
+              <div className="text-xs font-semibold text-medical-500 mb-2">报告段落（{reportSections.length}）</div>
               <div className="space-y-2 max-h-52 overflow-y-auto">
                 {reportSections.map(sec => (
-                  <div key={sec.id} className="p-3 rounded-lg bg-medical-50 border border-medical-100">
-                    <div className="text-xs font-semibold text-surgical-700 mb-1">{sec.title}</div>
-                    <div className="text-xs text-medical-700 leading-relaxed">{sec.content}</div>
+                  <div key={sec.id} className="p-2.5 rounded-lg bg-medical-50 border border-medical-100">
+                    <div className="text-xs font-semibold text-surgical-700 mb-0.5">{sec.title}</div>
+                    <div className="text-xs text-medical-700 leading-relaxed line-clamp-2">{sec.content}</div>
                   </div>
                 ))}
               </div>
             </div>
             <div>
-              <div className="text-xs font-semibold text-medical-500 mb-2">
-                风险评估（{snapshot.riskItems.filter(r => r.enabled).length}）
-              </div>
+              <div className="text-xs font-semibold text-medical-500 mb-2">风险评估（{snapshot.riskItems.filter(r => r.enabled).length}）</div>
               <div className="space-y-1.5 max-h-40 overflow-y-auto">
                 {snapshot.riskItems.filter(r => r.enabled).map(r => (
-                  <div
-                    key={r.id}
-                    className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white text-xs border border-medical-100"
-                  >
-                    <span className={cn(riskChipClass[r.level], 'text-[10px]')}>
-                      {{ high: '高', medium: '中', low: '低' }[r.level]}
-                    </span>
+                  <div key={r.id} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white text-xs border border-medical-100">
+                    <span className={cn(riskChipClass[r.level], 'text-[10px]')}>{{ high: '高', medium: '中', low: '低' }[r.level]}</span>
                     <span className="font-medium text-medical-800">{r.name}</span>
                   </div>
                 ))}
@@ -517,7 +481,7 @@ function ComparePanel({
 
             <div className="flex items-center justify-end gap-2">
               <Button variant="warning" icon={RotateCcw} size="sm" onClick={() => onRestore(verB!)}>
-                恢复版本 B 为新副本
+                恢复版本 B
               </Button>
             </div>
           </>
@@ -527,14 +491,11 @@ function ComparePanel({
   );
 }
 
-interface CompareRow {
-  item: string;
-  a: string;
-  b: string;
+type CompareRow = {
+  item: string; a: string; b: string;
   diff: 'same' | 'add' | 'del' | 'mod';
-  side?: 'a' | 'b';
-  diffClass?: string;
-}
+  side?: 'a' | 'b'; diffClass?: string;
+};
 
 function buildCompareRows(a: PlanVersion | null, b: PlanVersion | null): CompareRow[] {
   if (!a || !b) return [];
@@ -551,16 +512,11 @@ function buildCompareRows(a: PlanVersion | null, b: PlanVersion | null): Compare
   add('创建人', a.createdBy, b.createdBy);
   add('修改原因', a.changeReason || '—', b.changeReason || '—');
   add('标记数量', String(a.snapshot.marks.length), String(b.snapshot.marks.length));
-  const aRisks = a.snapshot.riskItems.filter(r => r.enabled);
-  const bRisks = b.snapshot.riskItems.filter(r => r.enabled);
-  add('启用风险项', String(aRisks.length), String(bRisks.length));
-  const aH = aRisks.filter(r => r.level === 'high').length;
-  const bH = bRisks.filter(r => r.level === 'high').length;
-  const aM = aRisks.filter(r => r.level === 'medium').length;
-  const bM = bRisks.filter(r => r.level === 'medium').length;
-  add('高风险数', String(aH), String(bH));
-  add('中风险数', String(aM), String(bM));
-
+  const aR = a.snapshot.riskItems.filter(r => r.enabled);
+  const bR = b.snapshot.riskItems.filter(r => r.enabled);
+  add('启用风险项', String(aR.length), String(bR.length));
+  add('高风险数', String(aR.filter(r => r.level === 'high').length), String(bR.filter(r => r.level === 'high').length));
+  add('中风险数', String(aR.filter(r => r.level === 'medium').length), String(bR.filter(r => r.level === 'medium').length));
   const aNames = a.snapshot.marks.map(m => ('label' in m ? (m as any).label : m.type));
   const bNames = b.snapshot.marks.map(m => ('label' in m ? (m as any).label : m.type));
   const onlyA = aNames.filter(n => !bNames.includes(n));
@@ -605,21 +561,20 @@ function VersionSelect({
   );
 }
 
-function MetricCard({
-  label, value, color, icon: Icon
-}: {
+const metricColorMap: Record<string, string> = {
+  medical: 'bg-medical-50 text-medical-600 border-medical-100',
+  surgical: 'bg-surgical-50 text-surgical-600 border-surgical-100',
+  warning: 'bg-warning-50 text-warning-600 border-warning-100',
+  danger: 'bg-danger-50 text-danger-600 border-danger-100',
+};
+
+function MetricCard({ label, value, color, icon: Icon }: {
   label: string; value: number;
   color: 'medical' | 'surgical' | 'warning' | 'danger';
   icon: any;
 }) {
-  const colorMap = {
-    medical: 'bg-medical-50 text-medical-600 border-medical-100',
-    surgical: 'bg-surgical-50 text-surgical-600 border-surgical-100',
-    warning: 'bg-warning-50 text-warning-600 border-warning-100',
-    danger: 'bg-danger-50 text-danger-600 border-danger-100',
-  };
   return (
-    <div className={cn('card p-3 border', colorMap[color])}>
+    <div className={cn('card p-3 border', metricColorMap[color])}>
       <div className="flex items-center justify-between mb-1.5">
         <Icon className="w-4 h-4 opacity-70" />
         <span className="text-[10px] font-medium opacity-70">{label}</span>
@@ -643,7 +598,6 @@ function UpgradeModal({
   const [tag, setTag] = useState<VersionTag>('initial');
   const [name, setName] = useState('');
   const [reason, setReason] = useState('');
-  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -656,20 +610,16 @@ function UpgradeModal({
 
   const handleSubmit = () => {
     if (!caseId || !reason.trim()) return;
-    setLoading(true);
-    setTimeout(() => {
-      const opt = tagOptions.find(o => o.key === tag)!;
-      createVersion(
-        caseId,
-        tag,
-        opt.label,
-        name || opt.label,
-        reason.trim(),
-        { marks: JSON.parse(JSON.stringify(marks)), riskItems: JSON.parse(JSON.stringify(risks)) }
-      );
-      setLoading(false);
-      onClose();
-    }, 300);
+    const opt = tagOptions.find(o => o.key === tag)!;
+    createVersion(
+      caseId,
+      tag,
+      opt.label,
+      name || opt.label,
+      reason.trim(),
+      { marks: [...marks], riskItems: [...risks] }
+    );
+    onClose();
   };
 
   return (
@@ -680,13 +630,8 @@ function UpgradeModal({
       width="lg"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={loading}>取消</Button>
-          <Button
-            variant="primary"
-            onClick={handleSubmit}
-            loading={loading}
-            disabled={!reason.trim()}
-          >
+          <Button variant="ghost" onClick={onClose}>取消</Button>
+          <Button variant="primary" onClick={handleSubmit} disabled={!reason.trim()}>
             确认创建
           </Button>
         </>

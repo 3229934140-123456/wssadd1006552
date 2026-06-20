@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import {
   ChevronRight,
   Save,
@@ -21,9 +22,15 @@ import {
 import { cn } from '@/lib/utils';
 import Button from '@/components/common/Button';
 import ToothDiagram from '@/components/case/ToothDiagram';
-import { getMockCaseById } from '@/mock/mockCases';
 import EmptyState from '@/components/common/EmptyState';
+import { useCaseStore } from '@/store/useCaseStore';
+import { useMarkStore } from '@/store/useMarkStore';
+import { useRiskStore } from '@/store/useRiskStore';
+import CBCTSelectModal from '@/components/imaging/CBCTSelectModal';
+import CBCTBadge from '@/components/imaging/CBCTBadge';
+import { getMockCBCTByCaseId } from '@/mock/mockCases';
 import { type LucideIcon } from 'lucide-react';
+import type { CaseItem } from '@/types';
 
 interface SubTab {
   key: string;
@@ -42,17 +49,40 @@ const SUB_TABS: SubTab[] = [
 export default function WorkstationLayout() {
   const { caseId } = useParams<{ caseId: string }>();
   const location = useLocation();
-  const caseItem = caseId ? getMockCaseById(caseId) : undefined;
+  const { getCase, currentCaseId, setCurrentCase, setCurrentCBCT } = useCaseStore();
+  const { getMarks } = useMarkStore();
+  const { getRisks } = useRiskStore();
+  const [selectModalOpen, setSelectModalOpen] = useState(false);
+
+  const effectiveCaseId = caseId || currentCaseId || undefined;
+  const caseItem = effectiveCaseId ? getCase(effectiveCaseId) : undefined;
   const patient = caseItem?.patient;
 
+  const cbctScans = effectiveCaseId ? getMockCBCTByCaseId(effectiveCaseId) : [];
+  const currentScan = cbctScans.find((s) => s.id === caseItem?.cbctScanId);
+
   const currentTab = SUB_TABS.find((t) => location.pathname.includes(t.key));
+
+  useEffect(() => {
+    if (caseId && caseId !== currentCaseId) {
+      setCurrentCase(caseId);
+      getMarks(caseId);
+      getRisks(caseId);
+    }
+  }, [caseId, currentCaseId, setCurrentCase, getMarks, getRisks]);
+
+  const handleSelectCBCT = (scanId: string) => {
+    if (effectiveCaseId) {
+      setCurrentCBCT(effectiveCaseId, scanId);
+    }
+  };
 
   if (!caseItem || !patient) {
     return (
       <div className="flex-1 overflow-hidden flex items-center justify-center p-10">
         <EmptyState
           icon={ClipboardList}
-          title="病例不存在"
+          title="未找到该病例"
           description="未找到该病例记录，请检查链接是否正确或返回病例列表。"
           action={
             <Link to="/cases">
@@ -63,6 +93,8 @@ export default function WorkstationLayout() {
       </div>
     );
   }
+
+  const hasCBCT = !!caseItem.cbctScanId;
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-medical-50">
@@ -81,6 +113,11 @@ export default function WorkstationLayout() {
             </span>
             {patient.name}
           </span>
+          <ChevronRight className="w-4 h-4 text-medical-300" />
+          <CBCTBadge
+            scanName={currentScan?.name}
+            onClick={() => setSelectModalOpen(true)}
+          />
         </nav>
 
         <div className="flex items-center gap-3">
@@ -143,7 +180,7 @@ export default function WorkstationLayout() {
               return (
                 <NavLink
                   key={tab.key}
-                  to={`/cases/${caseId}/${tab.path}`}
+                  to={`/cases/${effectiveCaseId}/${tab.path}`}
                   end={false}
                   className={({ isActive }) => {
                     const active = currentTab?.key === tab.key || isActive;
@@ -164,7 +201,23 @@ export default function WorkstationLayout() {
         </aside>
 
         <main className="flex-1 min-w-0 overflow-hidden relative">
-          <Outlet />
+          {hasCBCT ? (
+            <Outlet />
+          ) : (
+            <div className="h-full flex items-center justify-center p-10">
+              <EmptyState
+                icon={Stethoscope}
+                title="请先选择CBCT检查"
+                description="选择一项检查后才能进行影像标记与评估"
+                action={
+                  <Button variant="primary" onClick={() => setSelectModalOpen(true)}>
+                    选择检查
+                  </Button>
+                }
+                size="lg"
+              />
+            </div>
+          )}
         </main>
 
         <aside
@@ -178,11 +231,29 @@ export default function WorkstationLayout() {
               </span>
             </div>
           </div>
+          {currentScan && (
+            <div className="px-5 py-3 border-b border-medical-100 bg-surgical-50/50">
+              <div className="text-[10px] uppercase tracking-wider text-surgical-500 font-semibold mb-1">
+                当前检查
+              </div>
+              <div className="text-sm font-medium text-surgical-800 truncate">
+                {currentScan.name}
+              </div>
+            </div>
+          )}
           <div className="flex-1 overflow-y-auto p-5">
             {renderRightPanel(currentTab?.key, caseItem)}
           </div>
         </aside>
       </div>
+
+      <CBCTSelectModal
+        open={selectModalOpen}
+        onClose={() => setSelectModalOpen(false)}
+        scans={cbctScans}
+        currentScanId={caseItem.cbctScanId}
+        onSelect={handleSelectCBCT}
+      />
     </div>
   );
 }
@@ -235,7 +306,7 @@ function InfoBlock({
   );
 }
 
-function renderRightPanel(tabKey?: string, caseItem?: any) {
+function renderRightPanel(tabKey?: string, caseItem?: CaseItem) {
   switch (tabKey) {
     case 'marking':
       return (
@@ -259,7 +330,7 @@ function renderRightPanel(tabKey?: string, caseItem?: any) {
           </PanelSection>
 
           <PanelSection title="当前病例">
-            <InfoRow label="CBCT扫描" value={caseItem?.cbctScanId || 'SCAN-001'} />
+            <InfoRow label="CBCT扫描" value={caseItem?.cbctScanId ? '已选择' : '未选择'} />
             <InfoRow label="缺失牙数" value={`${caseItem?.missingTeeth?.length || 0} 颗`} />
             <InfoRow label="状态" value={caseItem?.status === 'completed' ? '已完成' : caseItem?.status === 'planning' ? '规划中' : '草稿'} />
           </PanelSection>

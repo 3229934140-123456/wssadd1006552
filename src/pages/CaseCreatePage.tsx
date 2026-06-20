@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useCaseStore } from '@/store/useCaseStore'
+import { useMarkStore } from '@/store/useMarkStore'
+import { useRiskStore } from '@/store/useRiskStore'
 import type { Patient } from '@/types'
 import { cn } from '@/lib/utils'
 import { ArrowLeft, User, Calendar, FileText, Phone, Stethoscope, Heart, ShieldAlert, Sparkles, Check } from 'lucide-react'
@@ -38,7 +40,9 @@ const initialForm: FormState = {
 
 export default function CaseCreatePage() {
   const navigate = useNavigate()
-  const { createCase } = useCaseStore()
+  const { createCase, setCurrentCase } = useCaseStore()
+  const { loadMarks: loadMarksForCase } = useMarkStore()
+  const { resetRisks } = useRiskStore()
   const [form, setForm] = useState<FormState>(initialForm)
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({})
 
@@ -93,7 +97,13 @@ export default function CaseCreatePage() {
     }
 
     const newCase = createCase(patient, form.missingTeeth)
-    navigate(`/cases/${newCase.id}`)
+    const newCaseId = newCase.id
+
+    setCurrentCase(newCaseId)
+    loadMarksForCase(newCaseId, [])
+    resetRisks(newCaseId)
+
+    navigate(`/cases/${newCaseId}`)
   }
 
   const renderToothButton = (toothNum: number) => {

@@ -7,6 +7,7 @@ import {
 import { useParams } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { useMarkStore } from '@/store/useMarkStore';
+import { useCaseStore } from '@/store/useCaseStore';
 import type { Mark, MarkType, ReportSection } from '@/types';
 import { generateReportSections } from '@/utils/reportGenerator';
 import { genId } from '@/utils/id';
@@ -40,12 +41,13 @@ const TOOL_LABELS: Record<string, string> = {
 const TOTAL_SLICES = 180;
 
 export default function MarkingPage() {
-  useParams<{ caseId: string }>();
+  const { caseId } = useParams<{ caseId: string }>();
   const bgCanvasRef = useRef<HTMLCanvasElement>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const { marks, addMark, removeMark, setSlice, setActiveTool } = useMarkStore();
+  const setCurrentCase = useCaseStore((s) => s.setCurrentCase);
   const [activeTool, setLocalActiveTool] = useState<ToolKey>('missing-tooth');
   const [sliceIndex, setLocalSliceIndex] = useState(90);
   const [history, setHistory] = useState<Mark[][]>([[]]);
@@ -68,6 +70,14 @@ export default function MarkingPage() {
 
   useEffect(() => { setActiveTool(activeTool as MarkType | null); }, [activeTool, setActiveTool]);
   useEffect(() => { setSlice(sliceIndex); }, [sliceIndex, setSlice]);
+
+  useEffect(() => {
+    if (caseId) {
+      setCurrentCase(caseId);
+      setHistory([[]]);
+      setHistoryIndex(0);
+    }
+  }, [caseId, setCurrentCase]);
 
   useEffect(() => {
     const s = generateReportSections(marks);

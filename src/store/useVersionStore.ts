@@ -1,9 +1,21 @@
 import { create } from 'zustand'
 import type { PlanVersion, PlanSnapshot } from '@/types'
+import { getStorage, setStorage } from '@/utils/storage'
+import { genId } from '@/utils/id'
+import { mockVersionsMap } from '@/mock/mockCases'
+import { useMarkStore } from './useMarkStore'
+import { useRiskStore } from './useRiskStore'
+
+const STORAGE_KEY = 'implant-report:versions'
+
+const getInitialVersions = (): PlanVersion[] => {
+  const stored = getStorage<PlanVersion[] | null>(STORAGE_KEY, null)
+  if (stored) return stored
+  return Object.values(mockVersionsMap).flat()
+}
 
 interface VersionState {
   versions: PlanVersion[]
-  currentVersionId: string | null
 }
 
 interface VersionActions {
@@ -15,58 +27,60 @@ interface VersionActions {
     changeReason: string,
     snapshot: PlanSnapshot
   ) => PlanVersion
-  loadVersion: (id: string) => PlanVersion | undefined
-  compareVersions: (id1: string, id2: string) => { v1: PlanVersion | undefined; v2: PlanVersion | undefined }
   getVersionsByCase: (caseId: string) => PlanVersion[]
+  getVersion: (id: string) => PlanVersion | undefined
+  loadVersionSnapshot: (caseId: string, versionId: string) => void
 }
 
 export type VersionStore = VersionState & VersionActions
 
-const generateId = () => `version-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+export const useVersionStore = create<VersionStore>((set, get) => {
+  const initialVersions = getInitialVersions()
 
-export const useVersionStore = create<VersionStore>((set, get) => ({
-  versions: [],
-  currentVersionId: null,
-
-  createVersion: (caseId, tag, tagLabel, name, changeReason, snapshot) => {
-    const newVersion: PlanVersion = {
-      id: generateId(),
-      caseId,
-      tag,
-      tagLabel,
-      name,
-      changeReason,
-      snapshot,
-      createdAt: new Date().toISOString(),
-      createdBy: 'current-user'
-    }
-    set(state => ({
-      versions: [newVersion, ...state.versions],
-      currentVersionId: newVersion.id
-    }))
-    return newVersion
-  },
-
-  loadVersion: (id) => {
-    const version = get().versions.find(v => v.id === id)
-    if (version) {
-      set({ currentVersionId: id })
-    }
-    return version
-  },
-
-  compareVersions: (id1, id2) => {
-    const { versions } = get()
-    return {
-      v1: versions.find(v => v.id === id1),
-      v2: versions.find(v => v.id === id2)
-    }
-  },
-
-  getVersionsByCase: (caseId) => {
-    return get()
-      .versions
-      .filter(v => v.caseId === caseId)
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+  const saveVersions = (versions: PlanVersion[]) => {
+    setStorage(STORAGE_KEY, versions)
   }
-}))
+
+  return {
+    versions: initialVersions,
+
+    createVersion: (caseId, tag, tagLabel, name, changeReason, snapshot) => {
+      const newVersion: PlanVersion = {
+        id: genId(),
+        caseId,
+        tag,
+        tagLabel,
+        name,
+        changeReason,
+        snapshot,
+        createdAt: new Date().toISOString(),
+        createdBy: 'current-user'
+      }
+      set(state => {
+        const versions = [newVersion, ...state.versions]
+        saveVersions(versions)
+        return { versions }
+      })
+      return newVersion
+    },
+
+    getVersionsByCase: (caseId) => {
+      return get()
+        .versions
+        .filter(v => v.caseId === caseId)
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    },
+
+    getVersion: (id) => {
+      return get().versions.find(v => v.id === id)
+    },
+
+    loadVersionSnapshot: (caseId, versionId) => {
+      const version = get().versions.find(v => v.id === versionId && v.caseId === caseId)
+      if (!version) return
+      const { marks, riskItems } = version.snapshot
+      useMarkStore.getState().loadMarks(caseId, marks)
+      useRiskStore.getState().loadRisks(caseId, riskItems)
+    }
+  }
+})
