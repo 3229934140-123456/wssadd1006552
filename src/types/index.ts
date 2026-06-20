@@ -3,6 +3,7 @@ export interface Patient {
   name: string;
   gender: 'male' | 'female';
   age: number;
+  medicalRecordNo: string;
   phone?: string;
   chiefComplaint: string;
   pastMedicalHistory: string;
@@ -98,18 +99,27 @@ export interface PlanSnapshot {
   riskItems: RiskItem[];
 }
 
-export type VersionTag = 'initial' | 'consultation' | 'preoperative';
+export type VersionTag = 'initial' | 'consultation' | 'preoperative' | 'restored';
+
+export const VERSION_TAG_CONFIG: Record<VersionTag, { label: string; chipClass: string }> = {
+  initial: { label: '初诊版', chipClass: 'chip-blue' },
+  consultation: { label: '会诊版', chipClass: 'chip-amber' },
+  preoperative: { label: '术前确认版', chipClass: 'chip-green' },
+  restored: { label: '恢复版', chipClass: 'chip-purple' },
+};
 
 export interface PlanVersion {
   id: string;
   caseId: string;
-  tag: VersionTag | string;
+  tag: 'initial' | 'consultation' | 'preoperative' | 'restored';
   tagLabel: string;
   name: string;
   createdAt: string;
   createdBy: string;
   changeReason: string;
   snapshot: PlanSnapshot;
+  sourceVersionId?: string;
+  sourceVersionName?: string;
 }
 
 export interface PerCaseData<T> {

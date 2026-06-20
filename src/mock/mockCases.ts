@@ -1,6 +1,12 @@
 import { CaseItem, Patient, PlanVersion, Mark, RiskItem, CBCTScan } from '../types';
 import { genId } from '../utils/id';
 import { defaultRiskItems } from './mockRisks';
+import {
+  mockCaseIds,
+  mockCBCTMap,
+  createMockCBCTScans,
+  getMockCBCTByCaseId,
+} from './mockCBCT';
 
 const patients: Patient[] = [
   {
@@ -8,6 +14,7 @@ const patients: Patient[] = [
     name: '张伟',
     gender: 'male',
     age: 45,
+    medicalRecordNo: 'BL20250001',
     phone: '138****1234',
     chiefComplaint: '右上后牙缺失3个月，要求修复',
     pastMedicalHistory: '高血压病史5年，口服降压药，血压控制良好',
@@ -18,6 +25,7 @@ const patients: Patient[] = [
     name: '李静',
     gender: 'female',
     age: 38,
+    medicalRecordNo: 'BL20250002',
     phone: '139****5678',
     chiefComplaint: '左下磨牙缺失半年，咀嚼不便',
     pastMedicalHistory: '体健，无慢性病',
@@ -28,6 +36,7 @@ const patients: Patient[] = [
     name: '王建国',
     gender: 'male',
     age: 62,
+    medicalRecordNo: 'BL20250003',
     phone: '137****9012',
     chiefComplaint: '多颗牙缺失，要求种植修复',
     pastMedicalHistory: '糖尿病史10年，胰岛素治疗，血糖控制可',
@@ -38,6 +47,7 @@ const patients: Patient[] = [
     name: '刘芳',
     gender: 'female',
     age: 29,
+    medicalRecordNo: 'BL20250004',
     phone: '136****3456',
     chiefComplaint: '门牙外伤缺失，影响美观',
     pastMedicalHistory: '体健',
@@ -174,28 +184,6 @@ function createMockVersion(
   };
 }
 
-function createMockCBCTScans(caseId: string, caseIndex: number): CBCTScan[] {
-  const scans: CBCTScan[] = [];
-  const baseTime = Date.now() - (4 - caseIndex) * 86400000;
-  const deviceModels = ['KaVo 3D eXam', 'Planmeca ProMax', 'Sirona Galileos', 'Carestream CS8100'];
-  const scanCount = caseIndex % 2 === 0 ? 2 : 1;
-
-  for (let i = 0; i < scanCount; i++) {
-    const scanDate = new Date(baseTime - i * 30 * 86400000);
-    const dateStr = scanDate.toISOString().slice(0, 10);
-    scans.push({
-      id: genId(),
-      caseId: caseId,
-      name: `CBCT-${dateStr}`,
-      uploadDate: scanDate.toISOString(),
-      device: deviceModels[caseIndex % deviceModels.length],
-      sliceCount: 300 + caseIndex * 50 + i * 20,
-      note: i === 0 ? '初诊检查' : '复诊复查',
-    });
-  }
-  return scans;
-}
-
 const mockCaseMissingTeeth: number[][] = [
   [16],
   [36],
@@ -220,9 +208,15 @@ function createCaseRisks(caseIndex: number): RiskItem[] {
   }));
 }
 
+export { mockCaseIds, mockCBCTMap, createMockCBCTScans, getMockCBCTByCaseId };
+
+export const mockMarksMap: { [caseId: string]: Mark[] } = {};
+export const mockRisksMap: { [caseId: string]: RiskItem[] } = {};
+export const mockVersionsMap: { [caseId: string]: PlanVersion[] } = {};
+
 export const mockCases: CaseItem[] = patients.map((patient, idx) => {
-  const caseId = genId();
-  const cbctScans = createMockCBCTScans(caseId, idx);
+  const caseId = mockCaseIds[idx];
+  const cbctScans = mockCBCTMap[caseId] || [];
   const marks = createMockMarks(idx);
   const riskItems = createCaseRisks(idx);
 
@@ -246,36 +240,15 @@ export const mockCases: CaseItem[] = patients.map((patient, idx) => {
     cbctScanId: cbctScans.length > 0 ? cbctScans[0].id : undefined,
   };
 
+  mockMarksMap[caseId] = marks;
+  mockRisksMap[caseId] = riskItems;
+  mockVersionsMap[caseId] = versions;
+
   return caseItem;
-});
-
-export const mockCBCTMap: { [caseId: string]: CBCTScan[] } = {};
-export const mockMarksMap: { [caseId: string]: Mark[] } = {};
-export const mockRisksMap: { [caseId: string]: RiskItem[] } = {};
-export const mockVersionsMap: { [caseId: string]: PlanVersion[] } = {};
-
-mockCases.forEach((caseItem, idx) => {
-  const cbctScans = createMockCBCTScans(caseItem.id, idx);
-  const marks = createMockMarks(idx);
-  const riskItems = createCaseRisks(idx);
-
-  const versions: PlanVersion[] = [];
-  for (let i = 0; i <= (idx % 3); i++) {
-    versions.push(createMockVersion(caseItem.id, i, marks, riskItems));
-  }
-
-  mockCBCTMap[caseItem.id] = cbctScans;
-  mockMarksMap[caseItem.id] = marks;
-  mockRisksMap[caseItem.id] = riskItems;
-  mockVersionsMap[caseItem.id] = versions;
 });
 
 export function getMockCaseById(caseId: string): CaseItem | undefined {
   return mockCases.find((c) => c.id === caseId);
-}
-
-export function getMockCBCTByCaseId(caseId: string): CBCTScan[] {
-  return mockCBCTMap[caseId] || [];
 }
 
 export function getMockMarksByCaseId(caseId: string): Mark[] {

@@ -87,11 +87,12 @@ body {
   .chip {
     @apply inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium;
   }
-  .chip-green { @apply chip bg-surgical-50 text-surgical-700 border border-surgical-200; }
-  .chip-amber { @apply chip bg-warning-50 text-warning-700 border border-warning-200; }
-  .chip-red   { @apply chip bg-danger-50 text-danger-700 border border-danger-200; }
-  .chip-blue  { @apply chip bg-medical-50 text-medical-700 border border-medical-200; }
-  .chip-gray  { @apply chip bg-medical-50 text-medical-600 border border-medical-200; }
+  .chip-green  { @apply chip bg-surgical-50 text-surgical-700 border border-surgical-200; }
+  .chip-amber  { @apply chip bg-warning-50 text-warning-700 border border-warning-200; }
+  .chip-red    { @apply chip bg-danger-50 text-danger-700 border border-danger-200; }
+  .chip-blue   { @apply chip bg-medical-50 text-medical-700 border border-medical-200; }
+  .chip-gray   { @apply chip bg-medical-50 text-medical-600 border border-medical-200; }
+  .chip-purple { @apply chip bg-purple-50 text-purple-700 border border-purple-200; }
 
   .divider {
     @apply h-px w-full bg-medical-100 my-3;

@@ -90,6 +90,7 @@ export default function CaseCreatePage() {
       name: form.name.trim(),
       gender: form.gender,
       age: Number(form.age),
+      medicalRecordNo: form.medicalRecordNo.trim(),
       phone: form.phone.trim() || undefined,
       chiefComplaint: form.chiefComplaint.trim(),
       pastMedicalHistory: form.pastMedicalHistory.trim(),

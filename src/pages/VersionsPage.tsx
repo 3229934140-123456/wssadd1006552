@@ -14,11 +14,13 @@ import { useRiskStore } from '@/store/useRiskStore';
 import { useCaseStore } from '@/store/useCaseStore';
 import { generateReportSections } from '@/utils/reportGenerator';
 import type { PlanVersion, VersionTag, Mark, RiskItem, RiskLevel } from '@/types';
+import { VERSION_TAG_CONFIG } from '@/types';
 
 const tagColorMap: Record<string, string> = {
-  initial: 'chip-blue',
-  consultation: 'chip-amber',
-  preoperative: 'chip-green',
+  initial: VERSION_TAG_CONFIG.initial.chipClass,
+  consultation: VERSION_TAG_CONFIG.consultation.chipClass,
+  preoperative: VERSION_TAG_CONFIG.preoperative.chipClass,
+  restored: VERSION_TAG_CONFIG.restored.chipClass,
 };
 
 const tagOptions: Array<{ key: VersionTag; label: string; sub: string }> = [
@@ -36,7 +38,7 @@ const riskChipClass: Record<RiskLevel, string> = {
 export default function VersionsPage() {
   const { caseId } = useParams<{ caseId: string }>();
   const setCurrentCase = useCaseStore(s => s.setCurrentCase);
-  const { getVersionsByCase, createVersion, loadVersionSnapshot } = useVersionStore();
+  const { getVersionsByCase, createVersion, loadVersionSnapshot, restoreVersion } = useVersionStore();
   const marks = useMarkStore(s => s.marks);
   const risks = useRiskStore(s => s.risks);
 
@@ -51,6 +53,9 @@ export default function VersionsPage() {
   const [compareA, setCompareA] = useState<string | null>(null);
   const [compareB, setCompareB] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [restoreModalOpen, setRestoreModalOpen] = useState(false);
+  const [restoringVersion, setRestoringVersion] = useState<PlanVersion | null>(null);
+  const [restoreReason, setRestoreReason] = useState('');
   const [expandDetail, setExpandDetail] = useState(true);
 
   useEffect(() => {
@@ -68,9 +73,20 @@ export default function VersionsPage() {
   const verB = allVersions.find(v => v.id === compareB) ?? null;
 
   const handleRestore = (version: PlanVersion) => {
-    if (!caseId) return;
-    loadVersionSnapshot(caseId, version.id);
-    alert(`已恢复版本：${version.name}`);
+    setRestoringVersion(version);
+    setRestoreReason('');
+    setRestoreModalOpen(true);
+  };
+
+  const confirmRestore = () => {
+    if (!caseId || !restoringVersion) return;
+    const newVersion = restoreVersion(caseId, restoringVersion.id, restoreReason.trim());
+    if (newVersion) {
+      setSelectedId(newVersion.id);
+    }
+    setRestoreModalOpen(false);
+    setRestoringVersion(null);
+    setRestoreReason('');
   };
 
   const openCompare = (id: string) => {
@@ -191,6 +207,12 @@ export default function VersionsPage() {
                         <div className="text-sm font-semibold text-medical-900 mb-1">
                           {v.name}
                         </div>
+                        {v.sourceVersionId && v.sourceVersionName && (
+                          <div className="text-[11px] text-purple-600 mb-1 flex items-center gap-1">
+                            <RotateCcw className="w-3 h-3" />
+                            恢复自：{v.sourceVersionName}
+                          </div>
+                        )}
                         <div className="text-xs text-medical-600 truncate mb-2 line-clamp-1">
                           {v.changeReason || '（未填写变更原因）'}
                         </div>
@@ -262,6 +284,36 @@ export default function VersionsPage() {
         marks={marks}
         risks={risks}
       />
+
+      <Modal
+        open={restoreModalOpen}
+        onClose={() => setRestoreModalOpen(false)}
+        title="恢复版本"
+        width="md"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setRestoreModalOpen(false)}>取消</Button>
+            <Button variant="primary" onClick={confirmRestore}>
+              确认恢复
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="text-sm text-medical-600">
+            将从「<span className="font-semibold text-medical-800">{restoringVersion?.name}</span>」创建一个恢复副本，不覆盖现有版本
+          </div>
+          <div>
+            <div className="label">恢复原因（可选）</div>
+            <textarea
+              className="textarea min-h-[80px]"
+              value={restoreReason}
+              onChange={e => setRestoreReason(e.target.value)}
+              placeholder="请记录恢复此版本的原因（选填）..."
+            />
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }
@@ -308,6 +360,12 @@ function DetailPanel({
                 {version.tagLabel}
               </span>
             </div>
+            {version.sourceVersionId && version.sourceVersionName && (
+              <div className="text-xs text-purple-600 mb-1.5 flex items-center gap-1">
+                <RotateCcw className="w-3 h-3" />
+                恢复自：{version.sourceVersionName}
+              </div>
+            )}
             <div className="text-xs text-medical-500 flex items-center gap-3 flex-wrap">
               <span className="flex items-center gap-1">
                 <User className="w-3 h-3" /> {version.createdBy}

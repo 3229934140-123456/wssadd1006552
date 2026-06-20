@@ -11,6 +11,7 @@ import ToothDiagram from '@/components/case/ToothDiagram';
 import { useCaseStore } from '@/store/useCaseStore';
 import { useMarkStore } from '@/store/useMarkStore';
 import { useRiskStore } from '@/store/useRiskStore';
+import { useCBCTStore } from '@/store/useCBCTStore';
 import { generateReportSections } from '@/utils/reportGenerator';
 import type { RiskLevel } from '@/types';
 
@@ -52,12 +53,15 @@ const riskLevelOrder: Record<RiskLevel, number> = { high: 0, medium: 1, low: 2 }
 export default function ReportPage() {
   const { caseId } = useParams<{ caseId: string }>();
   const navigate = useNavigate();
-  const { getCase, setCurrentCase } = useCaseStore();
+  const { getCase, currentCaseId, setCurrentCase } = useCaseStore();
   const { getMarks, marks } = useMarkStore();
   const { getRisks, risks: storeRisks } = useRiskStore();
+  const { getScan } = useCBCTStore();
 
-  const caseItem = caseId ? getCase(caseId) : undefined;
+  const effectiveCaseId = caseId || currentCaseId || undefined;
+  const caseItem = effectiveCaseId ? getCase(effectiveCaseId) : undefined;
   const patient = caseItem?.patient;
+  const currentScan = caseItem?.cbctScanId ? getScan(caseItem.cbctScanId) : undefined;
 
   useEffect(() => {
     if (caseId) {
@@ -156,6 +160,7 @@ export default function ReportPage() {
                 reportSections={reportSections}
                 sortedRisks={sortedRisks}
                 marks={currentMarks}
+                scanName={currentScan?.name}
               />
             ) : (
               <PatientReport
@@ -164,6 +169,7 @@ export default function ReportPage() {
                 patient={patient}
                 missingTeeth={caseItem?.missingTeeth || []}
                 sortedRisks={sortedRisks}
+                scanName={currentScan?.name}
               />
             )}
           </div>
@@ -263,15 +269,16 @@ export default function ReportPage() {
 
 /* ========================= 专业版 ========================= */
 function ProReport({
-  reportNo, today, patient, missingTeeth, reportSections, sortedRisks, marks
+  reportNo, today, patient, missingTeeth, reportSections, sortedRisks, marks, scanName
 }: {
   reportNo: string;
   today: string;
-  patient?: { name: string; gender: 'male' | 'female'; age: number; chiefComplaint: string; pastMedicalHistory: string; allergyHistory: string };
+  patient?: { name: string; gender: 'male' | 'female'; age: number; medicalRecordNo: string; chiefComplaint: string; pastMedicalHistory: string; allergyHistory: string };
   missingTeeth: number[];
   reportSections: ReturnType<typeof generateReportSections>;
   sortedRisks: Array<{ id: string; name: string; level: RiskLevel; description: string; explanation: string }>;
   marks: any[];
+  scanName?: string;
 }) {
   const boneMeasures = marks.filter(m => m.type === 'bone-height' || m.type === 'bone-width');
 
@@ -289,13 +296,18 @@ function ProReport({
         <h1 className="text-xl font-bold text-medical-900 mb-3">
           口腔种植影像诊断报告
         </h1>
-        <div className="inline-flex items-center gap-6 text-xs text-medical-600">
+        <div className="inline-flex flex-col sm:flex-row items-center gap-4 text-xs text-medical-600">
           <span className="flex items-center gap-1">
             <FileText className="w-3 h-3" /> 报告编号：{reportNo}
           </span>
           <span className="flex items-center gap-1">
             <Eye className="w-3 h-3" /> 生成日期：{today}
           </span>
+          {scanName && (
+            <span className="flex items-center gap-1">
+              <ImageIcon className="w-3 h-3" /> CBCT检查：{scanName}
+            </span>
+          )}
         </div>
       </section>
 
@@ -305,7 +317,7 @@ function ProReport({
         <table className="w-full text-sm border-collapse">
           <tbody>
             <ProTr label="姓名" value={patient?.name || '—'} label2="性别" value2={patient?.gender === 'male' ? '男' : '女'} />
-            <ProTr label="年龄" value={`${patient?.age ?? '—'} 岁`} label2="病历号" value2={`#${reportNo.slice(-10)}`} />
+            <ProTr label="年龄" value={`${patient?.age ?? '—'} 岁`} label2="病历号" value2={patient?.medicalRecordNo || '—'} />
             <ProTr label="主诉" value={patient?.chiefComplaint || '—'} colSpan />
             <ProTr label="既往史" value={patient?.pastMedicalHistory || '—'} colSpan />
             <ProTr label="过敏史" value={patient?.allergyHistory || '—'} colSpan />
@@ -457,13 +469,14 @@ function ProReport({
 
 /* ========================= 患者版 ========================= */
 function PatientReport({
-  reportNo, today, patient, missingTeeth, sortedRisks
+  reportNo, today, patient, missingTeeth, sortedRisks, scanName
 }: {
   reportNo: string;
   today: string;
   patient?: { name: string; gender: 'male' | 'female'; age: number; chiefComplaint: string };
   missingTeeth: number[];
   sortedRisks: Array<{ id: string; name: string; level: RiskLevel; explanation: string }>;
+  scanName?: string;
 }) {
   return (
     <div className="p-10 md:p-14 space-y-10 text-medical-800">
@@ -471,8 +484,13 @@ function PatientReport({
         <div className="text-3xl font-bold text-medical-900 mb-2">明德口腔种植中心</div>
         <div className="text-base text-medical-500 mb-6">您的专属种植方案解读</div>
         <h1 className="text-2xl font-bold text-surgical-700">口腔检查报告</h1>
-        <div className="mt-3 text-sm text-medical-500">
-          编号 {reportNo} · {today}
+        <div className="mt-3 text-sm text-medical-500 space-y-1">
+          <div>编号 {reportNo} · {today}</div>
+          {scanName && (
+            <div className="flex items-center justify-center gap-1 text-surgical-600">
+              <ImageIcon className="w-3 h-3" /> CBCT检查：{scanName}
+            </div>
+          )}
         </div>
       </section>
 

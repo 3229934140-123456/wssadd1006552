@@ -68,7 +68,7 @@ export default function CaseCard({ caseItem, onClick, delay = 0 }: CaseCardProps
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-[11px] text-medical-400 font-mono truncate">
-              病历号: {caseItem.id.slice(-8).toUpperCase()}
+              病历号: {patient.medicalRecordNo}
             </span>
             {missingTeeth.length > 0 && (
               <span className="chip chip-red text-[10px]">

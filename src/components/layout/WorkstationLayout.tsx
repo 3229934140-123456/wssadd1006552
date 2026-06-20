@@ -26,9 +26,9 @@ import EmptyState from '@/components/common/EmptyState';
 import { useCaseStore } from '@/store/useCaseStore';
 import { useMarkStore } from '@/store/useMarkStore';
 import { useRiskStore } from '@/store/useRiskStore';
+import { useCBCTStore } from '@/store/useCBCTStore';
 import CBCTSelectModal from '@/components/imaging/CBCTSelectModal';
 import CBCTBadge from '@/components/imaging/CBCTBadge';
-import { getMockCBCTByCaseId } from '@/mock/mockCases';
 import { type LucideIcon } from 'lucide-react';
 import type { CaseItem } from '@/types';
 
@@ -52,14 +52,26 @@ export default function WorkstationLayout() {
   const { getCase, currentCaseId, setCurrentCase, setCurrentCBCT } = useCaseStore();
   const { getMarks } = useMarkStore();
   const { getRisks } = useRiskStore();
+  const { getScansByCase, getScan, getDefaultScanForCase } = useCBCTStore();
   const [selectModalOpen, setSelectModalOpen] = useState(false);
 
   const effectiveCaseId = caseId || currentCaseId || undefined;
   const caseItem = effectiveCaseId ? getCase(effectiveCaseId) : undefined;
   const patient = caseItem?.patient;
 
-  const cbctScans = effectiveCaseId ? getMockCBCTByCaseId(effectiveCaseId) : [];
-  const currentScan = cbctScans.find((s) => s.id === caseItem?.cbctScanId);
+  const cbctScans = effectiveCaseId ? getScansByCase(effectiveCaseId) : [];
+  
+  let currentScan: ReturnType<typeof getScan>;
+  if (caseItem?.cbctScanId) {
+    currentScan = getScan(caseItem.cbctScanId);
+    if (!currentScan && effectiveCaseId) {
+      currentScan = getDefaultScanForCase(effectiveCaseId);
+    }
+  } else if (cbctScans.length > 0 && effectiveCaseId) {
+    currentScan = getDefaultScanForCase(effectiveCaseId);
+  } else {
+    currentScan = undefined;
+  }
 
   const currentTab = SUB_TABS.find((t) => location.pathname.includes(t.key));
 
@@ -70,6 +82,15 @@ export default function WorkstationLayout() {
       getRisks(caseId);
     }
   }, [caseId, currentCaseId, setCurrentCase, getMarks, getRisks]);
+
+  useEffect(() => {
+    if (effectiveCaseId && cbctScans.length > 0 && !caseItem?.cbctScanId) {
+      const defaultScan = getDefaultScanForCase(effectiveCaseId);
+      if (defaultScan) {
+        setCurrentCBCT(effectiveCaseId, defaultScan.id);
+      }
+    }
+  }, [effectiveCaseId, cbctScans.length, caseItem?.cbctScanId, getDefaultScanForCase, setCurrentCBCT]);
 
   const handleSelectCBCT = (scanId: string) => {
     if (effectiveCaseId) {
@@ -94,7 +115,7 @@ export default function WorkstationLayout() {
     );
   }
 
-  const hasCBCT = !!caseItem.cbctScanId;
+  const hasCBCT = !!currentScan;
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-medical-50">
@@ -154,7 +175,7 @@ export default function WorkstationLayout() {
                 病历号
               </div>
               <div className="text-sm font-mono text-medical-800 font-medium px-1 break-all">
-                #{caseItem.id.slice(-8).toUpperCase()}
+                {patient.medicalRecordNo}
               </div>
             </div>
 
@@ -250,7 +271,7 @@ export default function WorkstationLayout() {
       <CBCTSelectModal
         open={selectModalOpen}
         onClose={() => setSelectModalOpen(false)}
-        scans={cbctScans}
+        caseId={caseItem.id}
         currentScanId={caseItem.cbctScanId}
         onSelect={handleSelectCBCT}
       />

@@ -8,6 +8,7 @@ import { useParams } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { useMarkStore } from '@/store/useMarkStore';
 import { useCaseStore } from '@/store/useCaseStore';
+import { useCBCTStore } from '@/store/useCBCTStore';
 import type { Mark, MarkType, ReportSection } from '@/types';
 import { generateReportSections } from '@/utils/reportGenerator';
 import { genId } from '@/utils/id';
@@ -47,6 +48,12 @@ export default function MarkingPage() {
   const containerRef = useRef<HTMLDivElement>(null);
 
   const { marks, addMark, removeMark, setSlice, setActiveTool } = useMarkStore();
+  const { getCase, currentCaseId } = useCaseStore();
+  const { getScan } = useCBCTStore();
+  
+  const effectiveCaseId = caseId || currentCaseId || undefined;
+  const caseItem = effectiveCaseId ? getCase(effectiveCaseId) : undefined;
+  const currentScan = caseItem?.cbctScanId ? getScan(caseItem.cbctScanId) : undefined;
   const setCurrentCase = useCaseStore((s) => s.setCurrentCase);
   const [activeTool, setLocalActiveTool] = useState<ToolKey>('missing-tooth');
   const [sliceIndex, setLocalSliceIndex] = useState(90);
@@ -452,6 +459,11 @@ export default function MarkingPage() {
             <div className="absolute top-4 left-4 flex items-center gap-2">
               <span className="px-2.5 py-1 rounded-md bg-surgical-500/80 text-white text-xs font-medium">横断面</span>
               <span className="px-2.5 py-1 rounded-md bg-white/10 text-white/80 text-xs border border-white/20">第 {sliceIndex}/{TOTAL_SLICES} 层</span>
+              {currentScan && (
+                <span className="px-2.5 py-1 rounded-md bg-white/15 text-white/90 text-xs border border-white/25 font-medium">
+                  {currentScan.name}
+                </span>
+              )}
             </div>
             <div className="absolute top-4 right-4 flex items-center gap-2">
               <span className="px-2.5 py-1 rounded-md bg-white/10 text-white/80 text-xs border border-white/20">缩放 {(zoom * 100).toFixed(0)}%</span>

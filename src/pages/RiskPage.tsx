@@ -18,9 +18,11 @@ import {
   Copy,
   CheckCheck,
   Sparkles,
+  Activity,
 } from 'lucide-react';
 import { useRiskStore } from '@/store/useRiskStore';
 import { useCaseStore } from '@/store/useCaseStore';
+import { useCBCTStore } from '@/store/useCBCTStore';
 import { getPatientExplanation } from '@/utils/riskExplanation';
 import type { RiskItem, RiskLevel } from '@/types';
 
@@ -342,8 +344,13 @@ function GaugeChart({ score }: { score: number }) {
 
 export default function RiskPage() {
   const { caseId } = useParams<{ caseId: string }>();
-  const setCurrentCase = useCaseStore((s) => s.setCurrentCase);
+  const { getCase, currentCaseId, setCurrentCase } = useCaseStore();
+  const { getScan } = useCBCTStore();
   const { risks, getRisks } = useRiskStore();
+  
+  const effectiveCaseId = caseId || currentCaseId || undefined;
+  const caseItem = effectiveCaseId ? getCase(effectiveCaseId) : undefined;
+  const currentScan = caseItem?.cbctScanId ? getScan(caseItem.cbctScanId) : undefined;
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [patientPreview, setPatientPreview] = useState('');
   const [copied, setCopied] = useState(false);
@@ -451,6 +458,23 @@ export default function RiskPage() {
 
       <div className="flex-[0.35] h-full overflow-y-auto bg-slate-50">
         <div className="p-6 space-y-5">
+          {currentScan && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex items-center gap-2 mb-2">
+                <div className="w-8 h-8 rounded-lg bg-surgical-100 flex items-center justify-center">
+                  <Activity className="w-4 h-4 text-surgical-600" />
+                </div>
+                <div>
+                  <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+                    当前检查
+                  </div>
+                  <div className="text-sm font-semibold text-slate-800">
+                    {currentScan.name}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="text-sm font-bold text-slate-800 mb-2 flex items-center gap-1.5">
               <Gauge className="w-4 h-4 text-slate-600" />
